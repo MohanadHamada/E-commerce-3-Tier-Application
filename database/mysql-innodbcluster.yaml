@@ -1,0 +1,21 @@
+apiVersion: mysql.oracle.com/v2
+kind: InnoDBCluster
+metadata:
+  name: mysql-cluster
+  namespace: database
+spec:
+  secretName: mysql-root-secret
+  tlsUseSelfSigned: true
+  instances: 1
+  router:
+    instances: 0
+  datadirVolumeClaimTemplate:
+    accessModes:
+      - ReadWriteOnce
+    storageClassName: mysql-storage
+    resources:
+      requests:
+        storage: 5Gi
+  mycnf: |
+    [mysqld]
+    max_connections=100

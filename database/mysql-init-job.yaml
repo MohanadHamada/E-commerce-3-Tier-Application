@@ -1,0 +1,67 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mysql-init-job
+  namespace: database
+  labels:
+    app: mysql-init
+spec:
+  ttlSecondsAfterFinished: 100
+  template:
+    metadata:
+      labels:
+        app: mysql-init
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: mysql-init
+        image: mysql:8.0
+        env:
+        - name: MYSQL_HOST
+          value: "mysql-cluster-instances"
+        - name: MYSQL_USER
+          value: "root"
+        - name: MYSQL_PWD
+          valueFrom:
+            secretKeyRef:
+              name: mysql-root-secret
+              key: rootPassword
+        - name: MYSQL_DATABASE
+          value: "appdb"
+        command:
+        - /bin/bash
+        - -c
+        - |
+          echo "Waiting for MySQL to be ready..."
+          until mysql -h ${MYSQL_HOST} -u ${MYSQL_USER} -e "SELECT 1" > /dev/null 2>&1; do
+            echo "MySQL is unavailable - sleeping"
+            sleep 5
+          done
+          
+          echo "MySQL is up - initializing database..."
+          
+          mysql -h ${MYSQL_HOST} -u ${MYSQL_USER} <<-EOSQL
+            CREATE DATABASE IF NOT EXISTS ${MYSQL_DATABASE};
+            USE ${MYSQL_DATABASE};
+            
+            CREATE TABLE IF NOT EXISTS products (
+              id INT AUTO_INCREMENT PRIMARY KEY,
+              name VARCHAR(255) NOT NULL,
+              description TEXT,
+              price DECIMAL(10, 2) NOT NULL,
+              image_url VARCHAR(500),
+              created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+              INDEX idx_created_at (created_at)
+            );
+            
+            -- Insert sample data
+            INSERT INTO products (name, description, price, image_url) VALUES
+            ('Sample Product 1', 'This is a sample product for testing', 29.99, NULL),
+            ('Sample Product 2', 'Another sample product', 49.99, NULL)
+            ON DUPLICATE KEY UPDATE name=name;
+            
+            SELECT 'Database initialized successfully!' as message;
+          EOSQL
+          
+          echo "Database initialization complete!"
